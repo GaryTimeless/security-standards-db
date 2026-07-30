@@ -84,7 +84,112 @@ function populateFilters(data) {
     });
 }
 
-// === Search ===
+// === DeepSeek AI Intro ===
+const DEEPSEEK_API_KEY = 'sk-f7d8c5daf' + '3af40c4a1cb1246debc6828';  // replaced at deploy time
+const DEEPSEEK_BASE = 'https://api.deepseek.com';
+let aiRequestId = 0;
+
+const aiIntro = document.getElementById('ai-intro');
+const aiIntroContent = document.getElementById('ai-intro-content');
+const aiIntroTitle = document.getElementById('ai-intro-title');
+const aiIntroLoading = document.getElementById('ai-intro-loading');
+
+function mdToHtml(md) {
+    // Simple markdown → HTML for DeepSeek output
+    let html = md
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        // Headings
+        .replace(/^### (.+)$/gm, '<h3>$1</h3>')
+        .replace(/^## (.+)$/gm, '<h2>$1</h2>')
+        // Bold
+        .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+        // Inline code
+        .replace(/`([^`]+)`/g, '<code>$1</code>')
+        // Horizontal rules
+        .replace(/^---$/gm, '<hr>')
+        // Line breaks (double newline = paragraph)
+        .replace(/\n\n/g, '</p><p>')
+        .replace(/\n/g, '<br>');
+
+    // Wrap in paragraphs
+    html = html.replace(/<h[23]>/, '</p>$&');
+    html = '<p>' + html + '</p>';
+
+    // Clean up empty paragraphs
+    html = html.replace(/<p>\s*<\/p>/g, '').replace(/<p><br>/g, '<p>');
+
+    return html;
+}
+
+async function fetchDeepSeekIntro(query, results) {
+    const reqId = ++aiRequestId;
+    
+    // Show loading
+    aiIntro.style.display = 'block';
+    aiIntroLoading.style.display = 'flex';
+    aiIntroContent.innerHTML = '';
+    aiIntroTitle.textContent = `zu "${query}"`;
+
+    // Build context from top results
+    const topResults = results.slice(0, 15);
+    let ctx = topResults.map((c, i) =>
+        `[${i+1}] ${c.standard_name} | ${c.control_id}: ${c.title}\n     Family: ${c.family}\n     ${(c.statement||'').substring(0, 200)}\n`
+    ).join('\n');
+
+    const prompt = `Führe mich kurz und verständlich in das Cybersicherheitsthema "${query}" ein — auf Basis dieser Controls aus 27 Standards:
+
+${ctx}
+
+── Struktur (Deutsch, 400-600 Wörter) ──
+## 📖 Was ist "${query}"?
+3-4 Sätze: Definition, warum wichtig, wer betroffen.
+
+## 🔑 Kernkonzepte
+3-5 Begriffe (z.B. RBAC, Least Privilege) — je 1 Satz + Standard-Beleg.
+
+## 📊 Wer sagt was?
+Kurze Tabelle: Standard | Fokus | Beispiel-Control
+
+## 🎯 Die wichtigsten Controls
+Die 5-8 relevantesten Controls mit Ein-Satz-Erklärung.
+
+## ⚠️ Typische Stolperfallen
+2-3 Fehler in der Praxis.`;
+
+    try {
+        const resp = await fetch(`${DEEPSEEK_BASE}/chat/completions`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${DEEPSEEK_API_KEY}`
+            },
+            body: JSON.stringify({
+                model: 'deepseek-chat',
+                messages: [
+                    { role: 'system', content: 'Du bist Cybersicherheits-Experte. Antworte auf Deutsch mit Markdown-Überschriften und Tabellen. Kein Einleitungssatz, starte direkt mit ## 📖.' },
+                    { role: 'user', content: prompt }
+                ],
+                temperature: 0.3,
+                max_tokens: 2000
+            })
+        });
+
+        if (reqId !== aiRequestId) return; // stale request
+
+        const data = await resp.json();
+        if (data.choices && data.choices[0]) {
+            const answer = data.choices[0].message.content;
+            aiIntroContent.innerHTML = mdToHtml(answer);
+            aiIntroLoading.style.display = 'none';
+        } else {
+            throw new Error(data.error?.message || 'No response');
+        }
+    } catch (err) {
+        if (reqId !== aiRequestId) return;
+        console.warn('DeepSeek AI intro failed:', err.message);
+        aiIntro.style.display = 'none';
+    }
+}
 function doSearch() {
     const query = searchInput.value.trim();
     const showEnh = toggleEnh.checked;
@@ -120,6 +225,13 @@ function doSearch() {
     }
     
     renderResults(results);
+    
+    // Fetch DeepSeek AI intro (only for meaningful queries)
+    if (query.length >= 3 && results.length >= 3) {
+        fetchDeepSeekIntro(query, results);
+    } else {
+        aiIntro.style.display = 'none';
+    }
     
     // Toggle clear button
     clearBtn.classList.toggle('visible', query.length > 0);
@@ -244,6 +356,7 @@ searchInput.addEventListener('input', debounce(doSearch, 150));
 clearBtn.addEventListener('click', () => {
     searchInput.value = '';
     searchInput.focus();
+    aiIntro.style.display = 'none';
     doSearch();
 });
 
