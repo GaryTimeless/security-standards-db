@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Security Standards Cross-Reference</title>
+    <link rel="stylesheet" href="css/style.css">
+    <script src="https://cdn.jsdelivr.net/npm/fuse.js@7.0.0"></script>
+</head>
+<body>
+    <header class="header">
+        <div class="header-inner">
+            <h1 class="logo">🛡️ Security Standards DB</h1>
+            <span class="badge" id="control-count">Loading...</span>
+        </div>
+    </header>
+
+    <main class="main">
+        <!-- Search & Filters -->
+        <section class="search-section">
+            <div class="search-bar">
+                <input 
+                    type="text" 
+                    id="search-input" 
+                    placeholder="Search controls, policies, guidance... (e.g. 'access control policy' or 'incident response')" 
+                    autocomplete="off"
+                    autofocus
+                >
+                <button id="clear-search" class="btn-icon" title="Clear search">✕</button>
+            </div>
+            
+            <div class="filters" id="filters">
+                <select id="filter-standard">
+                    <option value="">All Standards</option>
+                </select>
+                <select id="filter-family">
+                    <option value="">All Families</option>
+                </select>
+                <label class="toggle-label">
+                    <input type="checkbox" id="toggle-enhancements" checked>
+                    Show Enhancements
+                </label>
+                <span class="result-count" id="result-count"></span>
+            </div>
+        </section>
+
+        <!-- Results -->
+        <section class="results" id="results">
+            <div class="empty-state" id="empty-state">
+                <div class="empty-icon">🔍</div>
+                <h2>Search Security Controls</h2>
+                <p>Type above to search across <strong id="total-controls">1,606+</strong> controls from NIST SP 800-53, CSF 2.0, SP 800-171, SSDF, and more.</p>
+                <div class="quick-links">
+                    <span class="quick-link" data-search="access control">Access Control</span>
+                    <span class="quick-link" data-search="incident response">Incident Response</span>
+                    <span class="quick-link" data-search="risk assessment">Risk Assessment</span>
+                    <span class="quick-link" data-search="supply chain">Supply Chain</span>
+                    <span class="quick-link" data-search="encryption">Encryption</span>
+                    <span class="quick-link" data-search="audit">Audit & Accountability</span>
+                </div>
+            </div>
+            <div class="results-list" id="results-list"></div>
+        </section>
+
+        <!-- Detail Panel -->
+        <aside class="detail-panel" id="detail-panel">
+            <div class="detail-header">
+                <button class="btn-icon" id="close-detail" title="Close">✕</button>
+            </div>
+            <div class="detail-content" id="detail-content"></div>
+        </aside>
+    </main>
+
+    <footer class="footer">
+        <p>Data from NIST OSCAL (SP 800-53 Rev 5.2, CSF 2.0, SP 800-171 Rev 3, SP 800-218 SSDF) and BSI IT-Grundschutz. Public domain / open access.</p>
+    </footer>
+
+    <script src="js/app.js"></script>
+</body>
+</html>
