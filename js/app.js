@@ -86,7 +86,8 @@ function populateFilters(data) {
 }
 
 // === DeepSeek AI Intro (via Railway Proxy) ===
-const PROXY_URL = 'https://security-standards-db-production.up.railway.app';
+const PROXY_URL = 'https://security-standards-db-production.up.railway.app';  // Railway: uvicorn server:app --reload --port 8000
+// const PROXY_URL = 'https://XXXX.up.railway.app';  // Production (nach Railway-Deploy eintragen)
 let aiRequestId = 0;
 
 const aiIntro = document.getElementById('ai-intro');
@@ -183,6 +184,8 @@ async function fetchDeepSeekIntro(query, results) {
     }
 }
 // === German→English Query Expansion ===
+// When a German cybersecurity term is detected in the query, Fuse.js also
+// searches for the English equivalents (OR logic via extended search).
 const SYNONYM_MAP = {
     'berechtigung': ['access control', 'authorization', 'IAM', 'RBAC', 'least privilege', 'account management', 'identity', 'permission'],
     'zugriff': ['access control', 'authorization', 'IAM', 'RBAC', 'least privilege', 'account management', 'identity', 'permission'],
@@ -212,67 +215,136 @@ const SYNONYM_MAP = {
     'zertifikat': ['certificate', 'PKI', 'X.509', 'TLS', 'SSL', 'digital signature', 'CA'],
 };
 
-function expandQuery(query) {
+function expandQuery(query, limit = Infinity) {
     const lower = query.toLowerCase();
     const parts = [query.replace(/\|/g, '\\|')]; // escape literal pipes
 
+    // Collect all matching English keywords
+    let expanded = [];
     for (const [de, enList] of Object.entries(SYNONYM_MAP)) {
         if (lower.includes(de)) {
             for (const en of enList) {
-                parts.push(en);
+                expanded.push(en);
             }
         }
+    }
+
+    // Take only the most relevant (first N)
+    if (expanded.length > limit) {
+        expanded = expanded.slice(0, limit);
+    }
+
+    for (const en of expanded) {
+        parts.push(en);
     }
 
     return parts.join(' | ');
 }
 
+// Cache for per-standard Fuse instances (avoids rebuilding index on every keystroke)
+const fuseCache = new Map();
+
+function getScopedFuse(pool, cacheKey) {
+    if (fuseCache.has(cacheKey)) return fuseCache.get(cacheKey);
+    const scopedFuse = new Fuse(pool, {
+        keys: [
+            { name: 'control_id', weight: 3 },
+            { name: 'title', weight: 2.5 },
+            { name: 'family', weight: 1.5 },
+            { name: 'statement', weight: 1 },
+            { name: 'guidance', weight: 0.8 },
+            { name: 'standard_name', weight: 0.5 }
+        ],
+        threshold: 0.4,
+        distance: 100,
+        includeScore: true,
+        minMatchCharLength: 2,
+        useExtendedSearch: true
+    });
+    fuseCache.set(cacheKey, scopedFuse);
+    return scopedFuse;
+}
+
 function doSearch() {
     const query = searchInput.value.trim();
     const showEnh = toggleEnh.checked;
-    
-    let results = controls;
-    
-    // Filter by standard
-    if (activeFilters.standard) {
-        results = results.filter(c => c.standard_name === activeFilters.standard);
-    }
-    
-    // Filter by family
-    if (activeFilters.family) {
-        results = results.filter(c => c.family === activeFilters.family);
-    }
-    
-    // Filter enhancements
+
+    let pool = controls;
+
+    // Pre-filter: enhancements (cheap, reduces dataset)
     if (!showEnh) {
-        results = results.filter(c => !c.is_enhancement);
+        pool = pool.filter(c => !c.is_enhancement);
     }
-    
+
+    // Pre-filter: family
+    if (activeFilters.family) {
+        pool = pool.filter(c => c.family === activeFilters.family);
+    }
+
+    // Determine Fuse instance: scoped to standard if filter active
+    const cacheKey = activeFilters.standard || '__all__';
+    let searchPool = activeFilters.standard
+        ? pool.filter(c => c.standard_name === activeFilters.standard)
+        : pool;
+    const searchFuse = getScopedFuse(searchPool, cacheKey);
+
     // Search
     if (query.length > 0) {
-        const fuseResults = fuse.search(expandQuery(query));
-        // Re-apply filters to fuse results
+        // Phase 1: Original query only (no expansion)
+        let fuseResults = searchFuse.search(query);
+
+        // Phase 2: If < 5 results, expand with English keywords (max 5)
+        if (fuseResults.length < 5) {
+            const expanded = expandQuery(query, 5);
+            if (expanded !== query) {
+                const expandedResults = searchFuse.search(expanded);
+                // Merge, prioritizing original hits
+                const seen = new Set(fuseResults.map(r => r.item.id));
+                for (const r of expandedResults) {
+                    if (!seen.has(r.item.id)) {
+                        fuseResults.push(r);
+                        seen.add(r.item.id);
+                    }
+                }
+            }
+        }
+
+        // Build final result set from fuse matches, re-applying filters
         const fuseIds = new Set(fuseResults.map(r => r.item.id));
-        results = results.filter(c => fuseIds.has(c.id));
-        
+        const results = pool.filter(c => fuseIds.has(c.id));
+
         // Sort by fuse score
         const scoreMap = {};
         fuseResults.forEach(r => { scoreMap[r.item.id] = r.score; });
         results.sort((a, b) => (scoreMap[a.id] || 999) - (scoreMap[b.id] || 999));
-    }
-    
-    renderResults(results);
-    
-    // Fetch DeepSeek AI intro (only for meaningful queries)
-    if (query.length >= 3 && results.length >= 3) {
-        fetchDeepSeekIntro(query, results);
+
+        renderResults(results);
+
+        // Fetch DeepSeek AI intro (only for meaningful queries)
+        if (query.length >= 3 && results.length >= 3) {
+            fetchDeepSeekIntro(query, results);
+        } else {
+            aiIntro.style.display = 'none';
+        }
     } else {
+        // No query: show all controls matching filters
+        let results = activeFilters.standard
+            ? pool.filter(c => c.standard_name === activeFilters.standard)
+            : pool;
+        renderResults(results.slice(0, 200));
         aiIntro.style.display = 'none';
     }
-    
+
     // Toggle clear button
     clearBtn.classList.toggle('visible', query.length > 0);
 }
+
+// Clear fuse cache when standard filter changes (next search rebuilds)
+filterStandard.addEventListener('change', () => {
+    activeFilters.standard = filterStandard.value;
+    fuseCache.clear();
+    doSearch();
+});
 
 function renderResults(results) {
     if (results.length === 0) {
@@ -394,11 +466,6 @@ clearBtn.addEventListener('click', () => {
     searchInput.value = '';
     searchInput.focus();
     aiIntro.style.display = 'none';
-    doSearch();
-});
-
-filterStandard.addEventListener('change', () => {
-    activeFilters.standard = filterStandard.value;
     doSearch();
 });
 
