@@ -84,9 +84,8 @@ function populateFilters(data) {
     });
 }
 
-// === DeepSeek AI Intro ===
-const DEEPSEEK_API_KEY = 'sk-f7d8c5daf' + '3af40c4a1cb1246debc6828';  // replaced at deploy time
-const DEEPSEEK_BASE = 'https://api.deepseek.com';
+// === DeepSeek AI Intro (via Railway Proxy) ===
+const PROXY_URL = 'https://security-standards-db-production.up.railway.app';
 let aiRequestId = 0;
 
 const aiIntro = document.getElementById('ai-intro');
@@ -123,66 +122,35 @@ function mdToHtml(md) {
 
 async function fetchDeepSeekIntro(query, results) {
     const reqId = ++aiRequestId;
-    
+
     // Show loading
     aiIntro.style.display = 'block';
     aiIntroLoading.style.display = 'flex';
     aiIntroContent.innerHTML = '';
     aiIntroTitle.textContent = `zu "${query}"`;
 
-    // Build context from top results
-    const topResults = results.slice(0, 15);
-    let ctx = topResults.map((c, i) =>
-        `[${i+1}] ${c.standard_name} | ${c.control_id}: ${c.title}\n     Family: ${c.family}\n     ${(c.statement||'').substring(0, 200)}\n`
-    ).join('\n');
-
-    const prompt = `Führe mich kurz und verständlich in das Cybersicherheitsthema "${query}" ein — auf Basis dieser Controls aus 27 Standards:
-
-${ctx}
-
-── Struktur (Deutsch, 400-600 Wörter) ──
-## 📖 Was ist "${query}"?
-3-4 Sätze: Definition, warum wichtig, wer betroffen.
-
-## 🔑 Kernkonzepte
-3-5 Begriffe (z.B. RBAC, Least Privilege) — je 1 Satz + Standard-Beleg.
-
-## 📊 Wer sagt was?
-Kurze Tabelle: Standard | Fokus | Beispiel-Control
-
-## 🎯 Die wichtigsten Controls
-Die 5-8 relevantesten Controls mit Ein-Satz-Erklärung.
-
-## ⚠️ Typische Stolperfallen
-2-3 Fehler in der Praxis.`;
-
     try {
-        const resp = await fetch(`${DEEPSEEK_BASE}/chat/completions`, {
+        const resp = await fetch(`${PROXY_URL}/api/ai-intro`, {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${DEEPSEEK_API_KEY}`
-            },
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-                model: 'deepseek-chat',
-                messages: [
-                    { role: 'system', content: 'Du bist Cybersicherheits-Experte. Antworte auf Deutsch mit Markdown-Überschriften und Tabellen. Kein Einleitungssatz, starte direkt mit ## 📖.' },
-                    { role: 'user', content: prompt }
-                ],
-                temperature: 0.3,
-                max_tokens: 2000
+                query: query,
+                results: results.slice(0, 15)
             })
         });
 
         if (reqId !== aiRequestId) return; // stale request
 
+        if (!resp.ok) {
+            throw new Error(`Proxy error: ${resp.status}`);
+        }
+
         const data = await resp.json();
-        if (data.choices && data.choices[0]) {
-            const answer = data.choices[0].message.content;
-            aiIntroContent.innerHTML = mdToHtml(answer);
+        if (data.content) {
+            aiIntroContent.innerHTML = mdToHtml(data.content);
             aiIntroLoading.style.display = 'none';
         } else {
-            throw new Error(data.error?.message || 'No response');
+            throw new Error('No content in response');
         }
     } catch (err) {
         if (reqId !== aiRequestId) return;
