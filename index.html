@@ -44,10 +44,18 @@
             </div>
         </section>
 
-        <!-- Quick Filter Pills -->
+        <!-- View Tabs -->
+        <div class="view-tabs" id="view-tabs">
+            <button class="view-tab active" data-view="list">📋 Liste</button>
+            <button class="view-tab" data-view="browser">🗂️ Browser</button>
+            <button class="view-tab" data-view="matrix">📊 Matrix</button>
+            <button class="view-tab" data-view="compare">🔄 Vergleichen</button>
+        </div>
+
+        <!-- Quick Filter Pills (List View only) -->
         <div class="quick-filters" id="quick-filters" style="display:none"></div>
 
-        <!-- Results Toolbar -->
+        <!-- Results Toolbar (List View only) -->
         <div class="results-toolbar" id="results-toolbar" style="display:none">
             <span class="toolbar-count" id="toolbar-count"></span>
             <div class="toolbar-actions">
@@ -57,7 +65,7 @@
             </div>
         </div>
 
-        <!-- Selection Bar (floating, visible when items selected) -->
+        <!-- Selection Bar (floating) -->
         <div class="selection-bar" id="selection-bar" style="display:none">
             <span class="selection-count" id="selection-count"></span>
             <div class="selection-actions">
@@ -67,8 +75,8 @@
             </div>
         </div>
 
-        <!-- Results -->
-        <section class="results" id="results">
+        <!-- ═══ VIEW: Liste ═══ -->
+        <section class="view-panel" id="view-list">
             <div class="ai-intro" id="ai-intro" style="display:none">
                 <div class="ai-intro-header">
                     <span class="ai-intro-badge">🧠 DeepSeek KI</span>
@@ -93,6 +101,42 @@
                 </div>
             </div>
             <div class="results-list" id="results-list"></div>
+        </section>
+
+        <!-- ═══ VIEW: Standards Browser ═══ -->
+        <section class="view-panel" id="view-browser" style="display:none">
+            <div class="browser-layout">
+                <div class="browser-sidebar">
+                    <select id="browser-standard" class="browser-select" title="Standard auswählen"></select>
+                    <div class="browser-tree" id="browser-tree"></div>
+                </div>
+                <div class="browser-detail" id="browser-detail">
+                    <p class="browser-hint">← Wähle einen Standard und eine Control aus dem Baum</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- ═══ VIEW: Coverage Matrix ═══ -->
+        <section class="view-panel" id="view-matrix" style="display:none">
+            <div class="matrix-container">
+                <p class="matrix-info">Klick auf eine Zelle zeigt die passenden Controls in der Listen-Ansicht.</p>
+                <div class="matrix-grid" id="matrix-grid"></div>
+            </div>
+        </section>
+
+        <!-- ═══ VIEW: Compare ═══ -->
+        <section class="view-panel" id="view-compare" style="display:none">
+            <div class="compare-header">
+                <input type="text" id="compare-topic" class="compare-input" placeholder="Thema eingeben (z.B. Access Control, Incident Response)...">
+                <div class="compare-selectors" id="compare-selectors">
+                    <select class="compare-std-select" data-col="0"><option value="">Standard wählen...</option></select>
+                    <select class="compare-std-select" data-col="1"><option value="">Standard wählen...</option></select>
+                    <select class="compare-std-select" data-col="2"><option value="">Standard wählen...</option></select>
+                </div>
+            </div>
+            <div class="compare-body" id="compare-body">
+                <p class="compare-hint">👆 Wähle 2-3 Standards und gib ein Thema ein, um Controls nebeneinander zu vergleichen.</p>
+            </div>
         </section>
 
         <!-- Detail Panel -->

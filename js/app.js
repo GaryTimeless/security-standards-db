@@ -655,6 +655,259 @@ function debounce(fn, delay) {
     };
 }
 
+// ═══════════════════════════════════════════════════════════════
+// View Switching
+// ═══════════════════════════════════════════════════════════════
+let currentView = 'list';
+
+function switchView(viewName) {
+    currentView = viewName;
+    document.querySelectorAll('.view-tab').forEach(t => t.classList.toggle('active', t.dataset.view === viewName));
+    document.querySelectorAll('.view-panel').forEach(p => p.style.display = 'none');
+    const panel = document.getElementById('view-' + viewName);
+    if (panel) panel.style.display = 'block';
+
+    const isList = viewName === 'list';
+    resultsToolbar.style.display = isList ? 'flex' : 'none';
+    quickFilters.style.display = isList ? 'flex' : 'none';
+    selectionBar.style.display = 'none';
+
+    if (viewName === 'browser') initBrowser();
+    if (viewName === 'matrix') initMatrix();
+    if (viewName === 'compare') initCompare();
+}
+
+document.querySelectorAll('.view-tab').forEach(tab => {
+    tab.addEventListener('click', () => switchView(tab.dataset.view));
+});
+
+// ═══════════════════════════════════════════════════════════════
+// VIEW: Standards Browser (Tree)
+// ═══════════════════════════════════════════════════════════════
+let browserLoaded = false;
+
+function initBrowser() {
+    if (browserLoaded) return;
+    browserLoaded = true;
+
+    const sel = document.getElementById('browser-standard');
+    const standards = [...new Set(controls.map(c => c.standard_name))].sort();
+    standards.forEach(s => {
+        const opt = document.createElement('option');
+        opt.value = s; opt.textContent = `${s} (${controls.filter(c => c.standard_name === s).length})`;
+        sel.appendChild(opt);
+    });
+
+    sel.addEventListener('change', () => renderBrowserTree(sel.value));
+    if (standards.length > 0) {
+        sel.value = standards[0];
+        renderBrowserTree(standards[0]);
+    }
+}
+
+function renderBrowserTree(standardName) {
+    const stdControls = controls.filter(c => c.standard_name === standardName && !c.is_enhancement);
+    const byFamily = {};
+    stdControls.forEach(c => {
+        const fam = c.family || 'Other';
+        if (!byFamily[fam]) byFamily[fam] = [];
+        byFamily[fam].push(c);
+    });
+
+    let html = '';
+    const sortedFamilies = Object.keys(byFamily).sort();
+    sortedFamilies.forEach((fam, fi) => {
+        const items = byFamily[fam].sort((a, b) => a.control_id.localeCompare(b.control_id));
+        html += `<div class="tree-family">
+            <div class="tree-family-header" onclick="toggleTreeFamily(this)" data-open="${fi === 0 ? 'true' : 'false'}">
+                <span class="arrow ${fi === 0 ? 'open' : ''}">▶</span>
+                ${escapeHtml(fam)} <span style="color:var(--text-muted);font-weight:400;margin-left:auto">${items.length}</span>
+            </div>
+            <div class="tree-controls ${fi === 0 ? 'open' : ''}">`;
+        items.forEach(c => {
+            html += `<span class="tree-control" data-id="${c.id}" onclick="openDetail('${c.id}');event.stopPropagation();">
+                <strong>${escapeHtml(c.control_id)}</strong> ${escapeHtml(c.title)}</span>`;
+        });
+        html += '</div></div>';
+    });
+
+    document.getElementById('browser-tree').innerHTML = html || '<p style="color:var(--text-muted);padding:12px;">Keine Controls</p>';
+}
+
+function toggleTreeFamily(header) {
+    const arrow = header.querySelector('.arrow');
+    const controls = header.nextElementSibling;
+    arrow.classList.toggle('open');
+    controls.classList.toggle('open');
+}
+
+// ═══════════════════════════════════════════════════════════════
+// VIEW: Coverage Matrix (Heatmap)
+// ═══════════════════════════════════════════════════════════════
+const MATRIX_TOPICS = [
+    { name: 'Access Control', terms: ['access control', 'authorization', 'berechtigung', 'IAM', 'RBAC', 'least privilege', 'zugriff'] },
+    { name: 'Incident Response', terms: ['incident response', 'incident management', 'vorfall', 'notfall', 'emergency', 'IR-'] },
+    { name: 'Risk Management', terms: ['risk assessment', 'risk management', 'risiko', 'threat', 'RA-'] },
+    { name: 'Supply Chain', terms: ['supply chain', 'lieferant', 'vendor', 'third party', 'procurement', 'SR-'] },
+    { name: 'Encryption', terms: ['encryption', 'cryptography', 'verschlüsselung', 'kryptographie', 'TLS', 'PKI', 'SC-8', 'SC-12', 'SC-13'] },
+    { name: 'Identity & Auth', terms: ['identity', 'authentication', 'identität', 'MFA', 'passwort', 'password', 'biometric', 'IA-'] },
+    { name: 'Audit & Logging', terms: ['audit', 'logging', 'protokollierung', 'SIEM', 'monitoring', 'AU-'] },
+    { name: 'BCM / Backup', terms: ['backup', 'BCM', 'BCP', 'contingency', 'disaster recovery', 'notfall', 'CP-'] },
+    { name: 'Network Security', terms: ['network', 'netzwerk', 'firewall', 'segmentation', 'DMZ', 'VPN', 'SC-7'] },
+    { name: 'Cloud Security', terms: ['cloud', 'SaaS', 'PaaS', 'IaaS', 'CASB', 'cloud security'] },
+    { name: 'Vulnerability Mgmt', terms: ['vulnerability', 'schwachstelle', 'CVE', 'patch', 'remediation', 'SI-2'] },
+    { name: 'Awareness & Training', terms: ['awareness', 'training', 'schulung', 'education', 'phishing', 'AT-'] },
+    { name: 'Secure Development', terms: ['SDLC', 'secure coding', 'devsecops', 'entwicklung', 'SA-8', 'SA-11', 'SSDF'] },
+    { name: 'Zero Trust', terms: ['zero trust', 'ZTA', 'ZTNA', 'microsegmentation', 'never trust'] },
+    { name: 'Governance & Policy', terms: ['governance', 'policy', 'richtlinie', 'compliance', 'framework', 'PM-', 'GV.'] },
+    { name: 'Data Protection', terms: ['data protection', 'datenschutz', 'DSGVO', 'GDPR', 'PII', 'privacy', 'DLP'] },
+];
+
+function initMatrix() {
+    const standards = [...new Set(controls.map(c => c.standard_name))].sort();
+    const topicHits = {};
+
+    // Count controls per standard per topic
+    MATRIX_TOPICS.forEach(topic => {
+        topicHits[topic.name] = {};
+        standards.forEach(std => {
+            const hits = controls.filter(c =>
+                c.standard_name === std &&
+                !c.is_enhancement &&
+                topic.terms.some(t => (c.search_text || '').toLowerCase().includes(t))
+            );
+            topicHits[topic.name][std] = hits.length;
+        });
+    });
+
+    // Find max for color scaling
+    let maxHits = 0;
+    Object.values(topicHits).forEach(stdMap => {
+        Object.values(stdMap).forEach(n => { if (n > maxHits) maxHits = n; });
+    });
+
+    function colorFor(n) {
+        if (n === 0) return 'rgba(48,54,61,0.5)';
+        const intensity = Math.min(n / Math.max(maxHits, 1), 1);
+        const r = Math.round(13 + (88 - 13) * intensity);
+        const g = Math.round(17 + (166 - 17) * intensity);
+        const b = Math.round(23 + (255 - 23) * intensity);
+        return `rgba(${r},${g},${b},${0.4 + intensity * 0.6})`;
+    }
+
+    // Build table
+    let html = '<table class="matrix-grid"><thead><tr><th>Standard</th>';
+    MATRIX_TOPICS.forEach(t => { html += `<th title="${t.terms.slice(0,3).join(', ')}">${t.name}</th>`; });
+    html += '</tr></thead><tbody>';
+
+    standards.forEach(std => {
+        html += `<tr><td>${escapeHtml(std)}</td>`;
+        MATRIX_TOPICS.forEach(topic => {
+            const n = topicHits[topic.name][std] || 0;
+            html += `<td class="matrix-cell" style="background:${colorFor(n)}"
+                data-std="${escapeHtml(std)}" data-topic="${escapeHtml(topic.name)}"
+                onclick="matrixCellClick('${escapeHtml(std)}', '${escapeHtml(topic.name).replace(/'/g, "\\'")}')"
+                title="${escapeHtml(std)} → ${escapeHtml(topic.name)}: ${n} Controls">
+                <span class="cell-count">${n || ''}</span></td>`;
+        });
+        html += '</tr>';
+    });
+    html += '</tbody></table>';
+
+    document.getElementById('matrix-grid').innerHTML = html;
+}
+
+function matrixCellClick(standard, topic) {
+    const topicDef = MATRIX_TOPICS.find(t => t.name === topic);
+    if (!topicDef) return;
+    // Switch to list view with filters
+    filterStandard.value = standard;
+    activeFilters.standard = standard;
+    fuseCache.clear();
+    // Use first term as search query
+    searchInput.value = topicDef.terms[1] || topicDef.terms[0];
+    switchView('list');
+    doSearch();
+}
+
+// ═══════════════════════════════════════════════════════════════
+// VIEW: Compare (Side-by-Side)
+// ═══════════════════════════════════════════════════════════════
+function initCompare() {
+    const selectors = document.querySelectorAll('.compare-std-select');
+    const standards = [...new Set(controls.map(c => c.standard_name))].sort();
+    selectors.forEach(sel => {
+        if (sel.options.length <= 1) {
+            standards.forEach(s => {
+                const opt = document.createElement('option');
+                opt.value = s; opt.textContent = s; sel.appendChild(opt);
+            });
+        }
+    });
+}
+
+document.getElementById('compare-topic').addEventListener('input', debounce(() => {
+    runCompare();
+}, 300));
+
+document.querySelectorAll('.compare-std-select').forEach(sel => {
+    sel.addEventListener('change', () => runCompare());
+});
+
+function runCompare() {
+    const topic = document.getElementById('compare-topic').value.trim();
+    const selectedStandards = [];
+    document.querySelectorAll('.compare-std-select').forEach(sel => {
+        if (sel.value) selectedStandards.push(sel.value);
+    });
+
+    const body = document.getElementById('compare-body');
+    if (!topic || selectedStandards.length < 2) {
+        body.className = 'compare-body';
+        body.innerHTML = '<p class="compare-hint">👆 Wähle 2-3 Standards und gib ein Thema ein.</p>';
+        return;
+    }
+
+    // Build topic Fuse instance for fast search
+    const topicFuse = new Fuse(controls.filter(c => !c.is_enhancement), {
+        keys: ['search_text', 'title', 'control_id'],
+        threshold: 0.35, distance: 50, includeScore: true,
+        minMatchCharLength: 2
+    });
+    const topicResults = topicFuse.search(topic).slice(0, 60);
+    const topicIds = new Set(topicResults.map(r => r.item.id));
+
+    body.className = `compare-body cols-${selectedStandards.length}`;
+    let html = '';
+
+    selectedStandards.forEach(std => {
+        const stdControls = controls.filter(c =>
+            c.standard_name === std && topicIds.has(c.id) && !c.is_enhancement
+        );
+        // Sort by topic relevance
+        const scoreMap = {};
+        topicResults.forEach(r => { scoreMap[r.item.id] = r.score; });
+        stdControls.sort((a, b) => (scoreMap[a.id] || 999) - (scoreMap[b.id] || 999));
+
+        html += `<div class="compare-col">
+            <div class="compare-col-header">${escapeHtml(std)} (${stdControls.length})</div>`;
+        if (stdControls.length === 0) {
+            html += '<div class="compare-empty">Keine passenden Controls</div>';
+        } else {
+            stdControls.slice(0, 20).forEach(c => {
+                html += `<div class="compare-col-item" onclick="openDetail('${c.id}')">
+                    <div class="cc-id">${escapeHtml(c.control_id)}</div>
+                    <div class="cc-title">${escapeHtml(c.title)}</div>
+                    <div class="cc-text">${escapeHtml((c.statement_short || c.statement || '').substring(0, 250))}</div>
+                </div>`;
+            });
+        }
+        html += '</div>';
+    });
+
+    body.innerHTML = html;
+}
+
 // === Toolbar & Selection Events ===
 document.getElementById('btn-select-all').addEventListener('click', () => {
     const visible = currentResults.slice(0, 200);
