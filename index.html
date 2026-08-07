@@ -44,6 +44,29 @@
             </div>
         </section>
 
+        <!-- Quick Filter Pills -->
+        <div class="quick-filters" id="quick-filters" style="display:none"></div>
+
+        <!-- Results Toolbar -->
+        <div class="results-toolbar" id="results-toolbar" style="display:none">
+            <span class="toolbar-count" id="toolbar-count"></span>
+            <div class="toolbar-actions">
+                <button class="toolbar-btn" id="btn-select-all" title="Alle sichtbaren auswählen">☐ Alle</button>
+                <button class="toolbar-btn" id="btn-export-csv" title="Als CSV herunterladen">📥 CSV</button>
+                <button class="toolbar-btn" id="btn-export-json" title="Als JSON herunterladen">📥 JSON</button>
+            </div>
+        </div>
+
+        <!-- Selection Bar (floating, visible when items selected) -->
+        <div class="selection-bar" id="selection-bar" style="display:none">
+            <span class="selection-count" id="selection-count"></span>
+            <div class="selection-actions">
+                <button class="sel-btn" id="btn-copy-sel">📋 Kopieren</button>
+                <button class="sel-btn" id="btn-export-sel">📥 Exportieren</button>
+                <button class="sel-btn sel-btn-clear" id="btn-clear-sel">✕ Auswahl löschen</button>
+            </div>
+        </div>
+
         <!-- Results -->
         <section class="results" id="results">
             <div class="ai-intro" id="ai-intro" style="display:none">

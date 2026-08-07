@@ -624,3 +624,105 @@ body {
     0%, 100% { opacity: 0.4; transform: scale(0.8); }
     50% { opacity: 1; transform: scale(1.2); }
 }
+
+/* === Quick Filter Pills === */
+.quick-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0 0 12px 0;
+    padding: 0 4px;
+}
+.pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 4px 10px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: 14px;
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: all 0.15s;
+    white-space: nowrap;
+}
+.pill:hover { border-color: var(--accent); color: var(--text-primary); }
+.pill small { color: var(--text-muted); font-size: 0.7rem; }
+.pill-active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+}
+.pill-active small { color: rgba(255,255,255,0.7); }
+
+/* === Results Toolbar === */
+.results-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 12px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    margin-bottom: 8px;
+}
+.toolbar-count { font-size: 0.82rem; color: var(--text-secondary); }
+.toolbar-actions { display: flex; gap: 6px; }
+.toolbar-btn {
+    padding: 4px 10px;
+    background: transparent;
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    color: var(--text-secondary);
+    font-size: 0.78rem;
+    cursor: pointer;
+    transition: all 0.15s;
+}
+.toolbar-btn:hover { border-color: var(--accent); color: var(--text-primary); }
+
+/* === Card Selection Checkbox === */
+.card-select {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    z-index: 2;
+}
+.select-checkbox {
+    width: 16px;
+    height: 16px;
+    cursor: pointer;
+    accent-color: var(--accent);
+}
+.result-card { position: relative; padding-left: 40px; }
+
+/* === Selection Bar (floating) === */
+.selection-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 100;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 16px;
+    background: #1a3a5c;
+    border: 1px solid var(--accent);
+    border-radius: 8px;
+    margin: 12px 0;
+    box-shadow: 0 -4px 20px rgba(0,0,0,0.4);
+}
+.selection-count { font-size: 0.85rem; color: #fff; font-weight: 500; }
+.selection-actions { display: flex; gap: 8px; }
+.sel-btn {
+    padding: 6px 14px;
+    background: rgba(255,255,255,0.15);
+    border: 1px solid rgba(255,255,255,0.25);
+    border-radius: 4px;
+    color: #fff;
+    font-size: 0.82rem;
+    cursor: pointer;
+    transition: all 0.15s;
+}
+.sel-btn:hover { background: rgba(255,255,255,0.25); }
+.sel-btn-clear { background: transparent; border-color: rgba(255,255,255,0.15); color: rgba(255,255,255,0.6); }
+.sel-btn-clear:hover { color: #fff; border-color: #f85149; background: rgba(248,81,73,0.2); }

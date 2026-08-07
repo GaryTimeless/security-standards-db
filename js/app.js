@@ -20,6 +20,17 @@ const closeDetail = document.getElementById('close-detail');
 const controlCount = document.getElementById('control-count');
 const totalControls = document.getElementById('total-controls');
 
+// Quick filter pills & toolbar
+const quickFilters = document.getElementById('quick-filters');
+const resultsToolbar = document.getElementById('results-toolbar');
+const toolbarCount = document.getElementById('toolbar-count');
+const selectionBar = document.getElementById('selection-bar');
+const selectionCount = document.getElementById('selection-count');
+
+// Selection state
+const selectedControls = new Set();
+let currentResults = [];
+
 // Backdrop
 const backdrop = document.createElement('div');
 backdrop.className = 'backdrop';
@@ -346,29 +357,147 @@ filterStandard.addEventListener('change', () => {
     doSearch();
 });
 
+// === Quick Filter Pills ===
+function renderQuickFilters(results) {
+    const counts = {};
+    for (const c of results) {
+        counts[c.standard_name] = (counts[c.standard_name] || 0) + 1;
+    }
+    const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 8);
+    if (top.length <= 1) { quickFilters.style.display = 'none'; return; }
+
+    const activeStd = activeFilters.standard;
+    let html = '';
+    if (activeStd) {
+        html += `<span class="pill pill-active" data-std="">✕ ${activeStd} (${counts[activeStd] || 0})</span>`;
+    }
+    for (const [std, n] of top) {
+        if (std === activeStd) continue;
+        html += `<span class="pill" data-std="${escapeHtml(std)}">${escapeHtml(std)} <small>(${n})</small></span>`;
+    }
+    quickFilters.innerHTML = html;
+    quickFilters.style.display = 'flex';
+
+    quickFilters.querySelectorAll('.pill').forEach(pill => {
+        pill.addEventListener('click', () => {
+            const std = pill.dataset.std;
+            if (std === '') {
+                filterStandard.value = '';
+                activeFilters.standard = '';
+            } else {
+                filterStandard.value = std;
+                activeFilters.standard = std;
+            }
+            fuseCache.clear();
+            selectedControls.clear();
+            doSearch();
+        });
+    });
+}
+
+// === Export Functions ===
+function exportCSV(results) {
+    const rows = [['Standard', 'Control ID', 'Title', 'Family', 'Statement']];
+    for (const c of results) {
+        rows.push([c.standard_name, c.control_id, c.title, c.family, (c.statement || '').replace(/\n/g, ' ')]);
+    }
+    const csv = rows.map(r => r.map(f => '"' + f.replace(/"/g, '""') + '"').join(',')).join('\n');
+    downloadFile(csv, 'security-controls.csv', 'text/csv');
+}
+
+function exportJSON(results) {
+    const out = results.map(c => ({
+        standard: c.standard_name,
+        control_id: c.control_id,
+        title: c.title,
+        family: c.family,
+        statement: c.statement || '',
+        guidance: c.guidance || ''
+    }));
+    downloadFile(JSON.stringify(out, null, 2), 'security-controls.json', 'application/json');
+}
+
+function downloadFile(content, filename, mime) {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+}
+
+// === Selection Logic ===
+function toggleSelect(id) {
+    if (selectedControls.has(id)) {
+        selectedControls.delete(id);
+    } else {
+        selectedControls.add(id);
+    }
+    updateSelectionBar();
+}
+
+function updateSelectionBar() {
+    if (selectedControls.size === 0) {
+        selectionBar.style.display = 'none';
+    } else {
+        selectionBar.style.display = 'flex';
+        selectionCount.textContent = `✅ ${selectedControls.size} Control${selectedControls.size !== 1 ? 's' : ''} ausgewählt`;
+    }
+    // Update checkboxes visually
+    document.querySelectorAll('.select-checkbox').forEach(cb => {
+        cb.checked = selectedControls.has(cb.dataset.id);
+    });
+}
+
+function getSelectedResults() {
+    return currentResults.filter(c => selectedControls.has(c.id));
+}
+
+function copySelected() {
+    const sel = getSelectedResults();
+    const text = sel.map(c =>
+        `${c.standard_name} | ${c.control_id}: ${c.title}\n${(c.statement || '').substring(0, 300)}\n`
+    ).join('\n---\n\n');
+    navigator.clipboard.writeText(text).then(() => {
+        const btn = document.getElementById('btn-copy-sel');
+        btn.textContent = '✓ Kopiert!';
+        setTimeout(() => { btn.textContent = '📋 Kopieren'; }, 2000);
+    });
+}
+
 function renderResults(results) {
+    currentResults = results; // Store for selection/export
+
     if (results.length === 0) {
         resultsList.innerHTML = '';
-        emptyState.innerHTML = `
-            <div class="empty-icon">🔍</div>
-            <h2>No Results</h2>
-            <p>Try a different search term or adjust your filters.</p>
-        `;
+        emptyState.innerHTML = `<div class="empty-icon">🔍</div><h2>No Results</h2><p>Try a different search term or adjust your filters.</p>`;
         emptyState.style.display = 'block';
         resultCount.textContent = '0 results';
+        resultsToolbar.style.display = 'none';
+        quickFilters.style.display = 'none';
         return;
     }
-    
+
     emptyState.style.display = 'none';
     resultCount.textContent = `${results.length.toLocaleString()} result${results.length !== 1 ? 's' : ''}`;
-    
+    resultsToolbar.style.display = 'flex';
+    toolbarCount.textContent = `📊 ${results.length.toLocaleString()} result${results.length !== 1 ? 's' : ''}`;
+
+    // Quick filter pills
+    renderQuickFilters(results);
+
     const html = results.slice(0, 200).map(ctrl => {
+        const checked = selectedControls.has(ctrl.id) ? 'checked' : '';
         const stdClass = ctrl.standard.replace(/\s+/g, '-').toLowerCase();
         const excerpt = ctrl.statement_short || ctrl.guidance_short || '';
         const isEnh = ctrl.is_enhancement ? ' • Enhancement' : '';
         
         return `
             <div class="result-card" data-id="${ctrl.id}" onclick="openDetail('${ctrl.id}')">
+                <div class="card-select" onclick="event.stopPropagation()">
+                    <input type="checkbox" class="select-checkbox" data-id="${ctrl.id}" ${checked} onchange="toggleSelect('${ctrl.id}')" title="Control auswählen">
+                </div>
                 <span class="card-id ${stdClass}">${ctrl.control_id}</span>
                 <div class="card-body">
                     <div class="card-title">${escapeHtml(ctrl.title)}${isEnh}</div>
@@ -525,6 +654,39 @@ function debounce(fn, delay) {
         timer = setTimeout(() => fn.apply(this, args), delay);
     };
 }
+
+// === Toolbar & Selection Events ===
+document.getElementById('btn-select-all').addEventListener('click', () => {
+    const visible = currentResults.slice(0, 200);
+    const allSelected = visible.every(c => selectedControls.has(c.id));
+    if (allSelected) {
+        visible.forEach(c => selectedControls.delete(c.id));
+    } else {
+        visible.forEach(c => selectedControls.add(c.id));
+    }
+    updateSelectionBar();
+    renderResults(currentResults);
+});
+
+document.getElementById('btn-export-csv').addEventListener('click', () => {
+    exportCSV(currentResults.slice(0, 200));
+});
+
+document.getElementById('btn-export-json').addEventListener('click', () => {
+    exportJSON(currentResults.slice(0, 200));
+});
+
+document.getElementById('btn-copy-sel').addEventListener('click', copySelected);
+document.getElementById('btn-export-sel').addEventListener('click', () => {
+    const sel = getSelectedResults();
+    if (sel.length === 0) return;
+    exportJSON(sel);
+});
+document.getElementById('btn-clear-sel').addEventListener('click', () => {
+    selectedControls.clear();
+    updateSelectionBar();
+    renderResults(currentResults);
+});
 
 // === Init ===
 loadData();
