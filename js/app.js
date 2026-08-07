@@ -45,7 +45,8 @@ async function loadData() {
             threshold: 0.4,
             distance: 100,
             includeScore: true,
-            minMatchCharLength: 2
+            minMatchCharLength: 2,
+            useExtendedSearch: true
         });
         
         // Populate filters
@@ -96,8 +97,31 @@ const aiIntroLoading = document.getElementById('ai-intro-loading');
 function mdToHtml(md) {
     // Simple markdown → HTML for DeepSeek output
     let html = md
-        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-        // Headings
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+    // Tables — must run before line-break conversion
+    html = html.replace(/(?:^\|.+\|[\t ]*\n?)+/gm, function(match) {
+        const lines = match.trim().split('\n');
+        let tableHtml = '<table><thead>';
+        let inHeader = true;
+        for (let i = 0; i < lines.length; i++) {
+            const line = lines[i];
+            // Skip separator rows like |---|---| or |:---:| etc.
+            if (/^\|[-:\s|]+\|$/.test(line)) {
+                tableHtml += '</thead><tbody>';
+                inHeader = false;
+                continue;
+            }
+            const cells = line.split('|').slice(1, -1).map(c => c.trim());
+            const tag = inHeader ? 'th' : 'td';
+            tableHtml += '<tr>' + cells.map(c => `<${tag}>${c}</${tag}>`).join('') + '</tr>';
+        }
+        tableHtml += '</tbody></table>';
+        return tableHtml + '\n\n';
+    });
+
+    // Headings
+    html = html
         .replace(/^### (.+)$/gm, '<h3>$1</h3>')
         .replace(/^## (.+)$/gm, '<h2>$1</h2>')
         // Bold
@@ -158,6 +182,52 @@ async function fetchDeepSeekIntro(query, results) {
         aiIntro.style.display = 'none';
     }
 }
+// === German→English Query Expansion ===
+const SYNONYM_MAP = {
+    'berechtigung': ['access control', 'authorization', 'IAM', 'RBAC', 'least privilege', 'account management', 'identity', 'permission'],
+    'zugriff': ['access control', 'authorization', 'IAM', 'RBAC', 'least privilege', 'account management', 'identity', 'permission'],
+    'firewall': ['network security', 'boundary protection', 'packet filter', 'proxy', 'WAF', 'DMZ', 'next-generation firewall'],
+    'sdlc': ['software development', 'secure coding', 'devsecops', 'SSDF', 'SAMM', 'SDL'],
+    'entwicklung': ['software development', 'secure coding', 'devsecops', 'SSDF', 'SAMM'],
+    'verschlüsselung': ['encryption', 'cryptography', 'TLS', 'SSL', 'PKI', 'key management', 'cipher', 'AES', 'RSA'],
+    'kryptographie': ['encryption', 'cryptography', 'TLS', 'SSL', 'PKI', 'key management', 'cipher', 'AES', 'RSA'],
+    'schwachstelle': ['vulnerability', 'CVE', 'CVSS', 'patch management', 'remediation', 'flaw', 'patching'],
+    'backup': ['restore', 'recovery', 'RPO', 'RTO', 'disaster recovery', 'BCM', 'contingency', 'datensicherung'],
+    'logging': ['audit', 'SIEM', 'monitoring', 'event log', 'audit trail', 'protokollierung'],
+    'schulung': ['training', 'awareness', 'education', 'phishing', 'security awareness', 'sensibilisierung'],
+    'notfall': ['incident response', 'disaster recovery', 'BCP', 'contingency', 'emergency', 'BCM'],
+    'risiko': ['risk assessment', 'risk management', 'threat', 'impact', 'likelihood', 'risk analysis'],
+    'netzwerk': ['network', 'segmentation', 'DMZ', 'VPN', 'firewall', 'microsegmentation', 'network security'],
+    'cloud': ['SaaS', 'PaaS', 'IaaS', 'cloud security', 'shared responsibility', 'CASB', 'cloud native'],
+    'mobil': ['mobile device', 'BYOD', 'MDM', 'smartphone', 'tablet', 'mobile security'],
+    'datenschutz': ['privacy', 'GDPR', 'DSGVO', 'PII', 'personal data', 'data protection', 'privacy by design'],
+    'identität': ['identity', 'authentication', 'MFA', 'SSO', 'biometrics', 'password', 'multi-factor'],
+    'passwort': ['password', 'authentication', 'MFA', 'credential', 'passkey', 'passwordless'],
+    'lieferant': ['supply chain', 'vendor', 'third party', 'procurement', 'outsourcing'],
+    'awareness': ['training', 'phishing', 'education', 'security culture', 'human factor'],
+    'richtlinie': ['policy', 'standard', 'framework', 'guideline', 'procedure', 'governance'],
+    'segmentierung': ['segmentation', 'microsegmentation', 'DMZ', 'network segmentation', 'zone'],
+    'monitoring': ['SIEM', 'continuous monitoring', 'detection', 'alerting', 'SOC', 'logging'],
+    'penetration': ['penetration test', 'pentest', 'ethical hacking', 'vulnerability assessment', 'red team'],
+    'zertifikat': ['certificate', 'PKI', 'X.509', 'TLS', 'SSL', 'digital signature', 'CA'],
+};
+
+function expandQuery(query) {
+    const lower = query.toLowerCase();
+    const parts = [query.replace(/\|/g, '\\|')]; // escape literal pipes
+
+    for (const [de, enList] of Object.entries(SYNONYM_MAP)) {
+        if (lower.includes(de)) {
+            for (const en of enList) {
+                const term = en.includes(' ') ? `'"${en}"` : en;
+                parts.push(term);
+            }
+        }
+    }
+
+    return parts.join(' | ');
+}
+
 function doSearch() {
     const query = searchInput.value.trim();
     const showEnh = toggleEnh.checked;
@@ -181,7 +251,7 @@ function doSearch() {
     
     // Search
     if (query.length > 0) {
-        const fuseResults = fuse.search(query);
+        const fuseResults = fuse.search(expandQuery(query));
         // Re-apply filters to fuse results
         const fuseIds = new Set(fuseResults.map(r => r.item.id));
         results = results.filter(c => fuseIds.has(c.id));
