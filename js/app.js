@@ -219,8 +219,7 @@ function expandQuery(query) {
     for (const [de, enList] of Object.entries(SYNONYM_MAP)) {
         if (lower.includes(de)) {
             for (const en of enList) {
-                const term = en.includes(' ') ? `'"${en}"` : en;
-                parts.push(term);
+                parts.push(en);
             }
         }
     }
